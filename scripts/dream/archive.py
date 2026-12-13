@@ -1,4 +1,5 @@
 """Private, local transcript index. No tool output, thoughts or attachments."""
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ def connect():
     db.executescript("""
     CREATE VIRTUAL TABLE IF NOT EXISTS turns USING fts5(session UNINDEXED,role UNINDEXED,body);
     CREATE TABLE IF NOT EXISTS files(path PRIMARY KEY,stamp,session);
+    CREATE TABLE IF NOT EXISTS dates(id INTEGER PRIMARY KEY,ts INTEGER);
     CREATE TABLE IF NOT EXISTS state(key PRIMARY KEY,val);
     """)
     return db
@@ -66,14 +68,19 @@ def ingest(db, cutoff=None):
                 append = False
                 for line in f:
                     try:
-                        role,body = extract(agent,json.loads(line))
+                        message=json.loads(line)
+                        role,body = extract(agent,message)
                     except (ValueError,TypeError,AttributeError,KeyError): continue
                     if role not in ('user','assistant') or not isinstance(body,str): continue
                     body = body.strip()
                     if not body or len(body)>12000 or body.startswith(('<','# AGENTS.md','[Request interrupted')) or BLOCK.search(body): continue
                     if not append and next(existing,None)==(role,body): continue
                     append = True
-                    db.execute('INSERT INTO turns VALUES (?,?,?)',(session,role,body))
+                    row=db.execute('INSERT INTO turns VALUES (?,?,?)',(session,role,body)).lastrowid
+                    stamp=message.get('timestamp') or message.get('created_at')
+                    try: ts=int(datetime.fromisoformat(stamp).timestamp()*1000)
+                    except (TypeError,ValueError,OverflowError): continue
+                    db.execute('INSERT OR REPLACE INTO dates VALUES (?,?)',(row,ts))
                 db.execute('INSERT OR REPLACE INTO files VALUES (?,?,?)',(key,stat.st_mtime_ns,session))
                 count += 1
     print('Updated files:',count,'indexed turns:',db.execute('SELECT count(*) FROM turns').fetchone()[0])

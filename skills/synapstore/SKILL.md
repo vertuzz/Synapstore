@@ -86,7 +86,13 @@ Every command accepts `--json`. The store is `~/.synapstore/memory.redb` unless 
 | `graph_match` | `{subject?, predicate?, object?}` exact fact lookup |
 | `add_facts` / `retract_fact` | edit the knowledge graph directly |
 | `log_event` / `recent_events` | episodic log |
+| `get_memory`, `list_memories` | Read a chunk by ID or page through live chunks |
+| `history`, `changes_since` | Chunk mutation metadata since upgrade, exclusive sequence cursor |
+| `find_similar` | Exact cosine scan using stored vectors |
+| `apply_batch`, `merge_memories` | Atomic writes or explicit replacement of multiple memories and their facts |
+| `usage_report` | Admin usage analytics |
 | `forget` | `{ids}` or `{text}` delete memories and the facts they asserted |
 | `explain` | `{target_id, query}` debug a missing recall instead of guessing |
+| `stats`, `repair_index` | Inspect metrics or run an admin repair |
 
 A `forbidden` error means the token is read-only for that tool; do not retry it.

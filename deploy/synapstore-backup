@@ -1,0 +1,52 @@
+#!/bin/sh
+# Consistent snapshot of the SynapStore database. Run by synapstore-backup.timer.
+set -eu
+DB=/var/lib/synapstore/memory.redb
+DIR=/var/backups/synapstore
+umask 077
+exec 9>/run/lock/synapstore-backup.lock
+flock 9
+ts=$(date -u +%Y%m%d-%H%M%S)
+tmp=$(mktemp -d /var/tmp/synapstore-backup.XXXXXX)
+was_active=$(systemctl is-active synapstore || true)
+cleanup() {
+    rm -rf "$tmp"
+    if [ "$was_active" = active ]; then systemctl start synapstore; fi
+}
+trap cleanup EXIT
+
+# redb must not be copied mid-commit: stop the server for the copy (<1 s for a few MB).
+if [ "$was_active" = active ]; then systemctl stop synapstore; fi
+cp -a "$DB" "$tmp/memory.redb"
+if [ "$was_active" = active ]; then systemctl start synapstore; fi
+
+# Verify on a throwaway copy: opening the store may rewrite the file.
+gzip -n -6 -c "$tmp/memory.redb" >"$tmp/archive.gz"
+gzip -dc "$tmp/archive.gz" >"$tmp/check.redb"
+cmp "$tmp/memory.redb" "$tmp/check.redb"
+SYNAPSTORE_MODELS=/var/lib/synapstore/models HF_HUB_OFFLINE=1 HOME="$tmp" \
+    /usr/local/bin/synapstore stats "$tmp/check.redb" >"$tmp/stats.json" 2>"$tmp/stats.err" || {
+    echo "verification failed:" >&2; cat "$tmp/stats.err" >&2; exit 1; }
+
+install -m 0640 -o root -g synbackup "$tmp/memory.redb" "$DIR/.memory-$ts.redb.part"
+mv "$DIR/.memory-$ts.redb.part" "$DIR/memory-$ts.redb"
+install -m 0600 "$tmp/archive.gz" "$DIR/.memory-$ts.redb.gz.part"
+mv "$DIR/.memory-$ts.redb.gz.part" "$DIR/memory-$ts.redb.gz"
+
+# Retain a raw copy for the legacy pull client. Never rotate manual snapshots.
+find "$DIR" -maxdepth 1 -regextype posix-extended -type f \
+    -regex '.*/memory-[0-9]{8}-[0-9]{6}\.redb(\.gz)?' -mmin +43200 -delete
+for raw in "$DIR"/memory-????????-??????.redb; do
+    if [ -f "$raw.gz" ] && [ "$raw" != "$DIR/memory-$ts.redb" ]; then
+        rm -- "$raw"
+    fi
+done
+
+if [ "$was_active" = active ]; then
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        curl -fsS -m 2 http://127.0.0.1:8765/healthz >/dev/null 2>&1 && break
+        sleep 1
+    done
+    curl -fsS -m 2 http://127.0.0.1:8765/healthz >/dev/null || { echo "synapstore unhealthy after backup" >&2; exit 1; }
+fi
+echo "backup ok: $DIR/memory-$ts.redb ($(stat -c %s "$DIR/memory-$ts.redb") bytes)"

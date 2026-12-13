@@ -191,9 +191,9 @@ synapstore token revoke memory.redb dashboard                            # by na
 
 | Scope | Tools |
 |---|---|
-| `read` | `recall`, `graph_query`, `graph_match`, `recent_events`, `explain`, `stats` |
-| `write` | read + `memorize`, `add_facts`, `retract_fact`, `log_event`, `forget` |
-| `admin` | write + `repair_index` |
+| `read` | `recall`, `graph_query`, `graph_match`, `recent_events`, `explain`, `stats`, `get_memory`, `list_memories`, `history`, `changes_since`, `find_similar` |
+| `write` | read + `memorize`, `add_facts`, `retract_fact`, `log_event`, `forget`, `apply_batch`, `merge_memories` |
+| `admin` | write + `repair_index`, `usage_report` |
 
 Each token only sees the tools its scope allows in `tools/list`. Calling any other tool returns a `forbidden`
 tool error.
@@ -312,6 +312,11 @@ To host a single shared store on a Linux server with a domain pointing to it:
 | `graph_match(subject?, predicate?, object?)` | Exact pattern lookup (omitted = wildcard) |
 | `add_facts`, `retract_fact` | Direct graph edits |
 | `log_event`, `recent_events` | Episodic log |
+| `get_memory`, `list_memories` | Read a chunk by ID or page through live chunks |
+| `history`, `changes_since` | Chunk mutation metadata since upgrade, exclusive sequence cursor |
+| `find_similar` | Exact cosine scan using stored vectors |
+| `apply_batch`, `merge_memories` | Atomic writes or explicit replacement of multiple memories and their facts |
+| `usage_report` | Admin usage analytics |
 | `forget(ids? \| text?)` | Delete memories and retract the facts they asserted |
 | `explain(target_id \| target_text, query \| vector)` | Whitebox trace: exact rank, HNSW reachability, decay, filters → verdict |
 | `repair_index` | Reconnect unreachable HNSW nodes (also runs automatically) |
@@ -397,6 +402,8 @@ Source layout: `src/{math,hnsw,graph,store,embed,http,auth,mcp,synth}`. Every mo
 enforces it).
 
 ## External memory maintenance
+
+See [daily compressed backups and restore](deploy/BACKUPS.md).
 
 See [the optional review workflow](scripts/dream/README.md) for the eight additional MCP
 tools, permissions, change-feed semantics and privacy considerations. No LLM runs in

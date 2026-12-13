@@ -1,0 +1,7 @@
+[Unit]
+Description=SynapStore database snapshot
+After=synapstore.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/synapstore-backup

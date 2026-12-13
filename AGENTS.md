@@ -10,6 +10,9 @@
 - Never weaken an assertion to make a test pass. The decay probes, graph-vs-reference BFS, HNSW reachability
   and zero-copy allocation checks are product invariants.
 - Map of the code:
+  - `scripts/dream/` — optional external Claude Code review. See its README before
+    changing the review or auto-edit policy. Run `python3 -B -m unittest discover -s scripts/dream`.
+  - `deploy/BACKUPS.md` — daily gzip rotation and restore instructions.
   - `src/store/` — public API (`SynapStore`), write ops (`apply.rs`), the writer thread (`writer.rs`),
     embedder selection (`space.rs`) and API tokens (`tokens.rs`).
   - `src/hnsw/` — index search, insert (with the per-transaction write-back cache), repair, inspection.

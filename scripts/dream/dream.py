@@ -1,9 +1,10 @@
 """External consolidation. Never grant the summarizer database tools."""
 import json
 import re
-import subprocess
+from repair import reconcile, undo
+from backup import backup
+from editor import apply, claude, eligible, managed
 import sys
-import tempfile
 import tomllib
 import urllib.request
 from archive import BLOCK, HOME, ROOT, connect, ingest
@@ -39,14 +40,7 @@ def safe(text):
 
 
 def model(items):
-    with tempfile.TemporaryDirectory(dir=ROOT) as folder:
-        out = folder+'/notes'
-        cmd = [str(HOME/'.local/bin/codex'),'exec','--ignore-user-config','--ignore-rules',
-               '--disable','apps','--disable','shell_tool','--ephemeral','--skip-git-repo-check',
-               '-s','read-only','-c','web_search="disabled"','-o',out,'-']
-        subprocess.run(cmd,input=PROMPT+'\n'+json.dumps(items,ensure_ascii=False),text=True,
-                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,cwd=folder,timeout=480,check=True)
-        with open(out) as f: return json.load(f)['notes']
+    return claude(PROMPT,items)
 
 
 def validate(notes, items):
@@ -55,30 +49,44 @@ def validate(notes, items):
         if not (isinstance(text,str) and 10<=len(text)<=500 and safe(text) and
                 isinstance(src,list) and 1<=len(src)<=8 and all(x in items for x in src)
                 and kind in ('decision','conflict','observation')): continue
-        yield dict(text=text,sources=src,kind=kind,verified=False)
+        yield dict(text=text,sources=src,kind=kind,verified=False,replace=note.get("replace",""))
 
 
-def run(db, infer=model, call=rpc):
+def run(db, infer=model, call=rpc, edit=False):
     state = dict(db.execute('SELECT key,val FROM state'))
     page = call('changes_since',cursor=state.get('cursor',0),limit=24)
     items = {}
     for c in page['items']:
         if c['deleted']: continue
         m = call('get_memory',id=c['id'])['item']
-        if m and 'dream' not in m['tags'] and safe(m['text']):
+        if m and not set(m['tags']) & {'dream','finance','private','health','no-dream'} and safe(m['text']):
             items[c['id']] = m['text'][:1500]
     last = state.get('row',0)
     for row,s,role,t in db.execute('SELECT rowid,session,role,body FROM turns WHERE rowid>? ORDER BY rowid',(last,)):
         if len(items)>=32: break
         last = row
         if safe(t): items[f'{s}:{row}:{role}']=t[:1000]
-    notes = list(validate(infer(items),items)) if items else []
+    owned=managed(call) if edit and items else {}
+    context={**items,**{'old:'+k:m['text'] for k,m in list(owned.items())[-64:] if safe(m['text'])}}
+    notes = list(validate(infer(context),items)) if items else []
+    edited=0
+    used=set()
+    for note in notes:
+        encoded=json.dumps(note,ensure_ascii=False)
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY, note TEXT UNIQUE, published TEXT)')
+            db.execute('INSERT OR IGNORE INTO proposals(note) VALUES (?)',(encoded,))
+            number,published=db.execute('SELECT id,published FROM proposals WHERE note=?',(encoded,)).fetchone()
+        target=note['replace']
+        if (edit and not published and isinstance(target,str) and target not in used
+                and (not target or 'old:'+target in context)
+                and eligible(note,items,owned,PROJECT) and apply(db,number,note,call,owned)):
+            edited+=1
+            if target: used.add(target)
     with db:
         db.execute('CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY, note TEXT UNIQUE, published TEXT)')
-        for note in notes:
-            db.execute('INSERT OR IGNORE INTO proposals(note) VALUES (?)',(json.dumps(note,ensure_ascii=False),))
         db.executemany('INSERT OR REPLACE INTO state VALUES (?,?)',[('cursor',page['cursor']),('row',last)])
-    print('Evidence:',len(items),'review candidates:',len(notes))
+    print('Evidence:',len(items),'notes:',len(notes),'auto edits:',edited)
 
 
 def publish(db,number):
@@ -96,8 +104,21 @@ def publish(db,number):
 if __name__=='__main__':
     db=connect()
     if len(sys.argv)==1:
+        backup(db)
         ingest(db)
-        run(db)
+        if CONFIG.get("auto_edit") is True:
+            records={}
+            args={'limit':100}
+            while True:
+                page=rpc('list_memories',**args)
+                records.update({m['id']:m for m in page['items']})
+                if not page['next']: break
+                args['after']=page['next']
+            reconcile(db,rpc,records,safe,PROJECT)
+        run(db,edit=CONFIG.get("auto_edit") is True)
+    elif sys.argv[1]=='repairs':
+        for row in db.execute('SELECT id,ts,evidence,new_id,undone FROM repairs WHERE new_id IS NOT NULL'): print(*row)
+    elif sys.argv[1]=='undo': undo(db,int(sys.argv[2]),rpc)
     elif sys.argv[1]=='review':
         for row in db.execute('SELECT id,note FROM proposals WHERE published IS NULL'): print(*row)
     elif sys.argv[1]=='publish': publish(db,int(sys.argv[2]))

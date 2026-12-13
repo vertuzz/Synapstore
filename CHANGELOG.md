@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- External nightly review now runs through Claude Code. Opt-in edits can
+  reconcile older project records and fact objects with newer evidence.
+  Local SQLite audit records support guarded undo.
+- Add example daily gzip snapshots with 30-day rotation and update the
+  MCP tool and permission tables. The server binary is unchanged.
+
 ## 0.4.0 (2026-12-13)
 
 - Add get_memory, list_memories, changes_since, history and find_similar.
