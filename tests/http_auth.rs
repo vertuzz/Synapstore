@@ -147,6 +147,14 @@ fn read_scope_is_enforced_and_revocation_is_immediate() {
     let names: Vec<&str> =
         list.body["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"recall") && !names.contains(&"memorize") && !names.contains(&"repair_index"));
+    for name in ["apply_batch", "merge_memories", "usage_report"] {
+        assert!(!names.contains(&name));
+        assert_eq!(
+            rpc(addr, &ro, None, call(21, name, json!({}))).body["result"]["structuredContent"]["error"]["kind"],
+            "forbidden"
+        );
+    }
+    assert!(names.contains(&"changes_since"));
     let w = rpc(addr, &ro, None, call(2, "memorize", json!({"text": "should not be stored"})));
     assert_eq!(w.body["result"]["structuredContent"]["error"]["kind"], "forbidden");
     assert_eq!(store.stats(false).unwrap()["counts"]["chunks"], 0);

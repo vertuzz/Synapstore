@@ -3,6 +3,7 @@
 //! writes are funnelled to the single writer thread.
 
 pub mod apply;
+pub mod changes;
 pub mod explain;
 pub mod fallback;
 pub mod import;

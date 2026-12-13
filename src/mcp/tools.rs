@@ -32,7 +32,7 @@ fn tool(name: &str, desc: &str, props: Value, required: &[&str], read_only: bool
 
 /// The full tool list.
 pub fn definitions() -> Value {
-    json!([
+    let mut defs = json!([
         tool(
             "memorize",
             "Store a memory. The text is chunked (when no vector is given), embedded, indexed in HNSW, \
@@ -168,7 +168,23 @@ pub fn definitions() -> Value {
             &[],
             true
         ),
-    ])
+    ]);
+    let props = defs[0]["inputSchema"]["properties"].clone();
+    let tools = defs.as_array_mut().unwrap();
+    let id = json!({"type":"string"});
+    let lim = json!({"type":"integer","minimum":1,"maximum":100});
+    let cursor = json!({"type":"integer","minimum":0});
+    tools.extend([
+        tool("get_memory","Fetch a live chunk by hex ID.",json!({"id":id}),&["id"],true),
+        tool("list_memories","Page by chunk ID. Pass next as after.",json!({"after":id,"limit":lim}),&[],true),
+        tool("changes_since","Committed chunk upserts and deletes since exclusive sequence cursor, from journal installation.",json!({"cursor":cursor,"limit":lim}),&[],true),
+        tool("history","Chunk mutation timeline since journal installation, without text.",json!({"id":id,"cursor":cursor,"limit":lim}),&["id"],true),
+        tool("find_similar","Exact cosine neighbors of a live chunk. Scans live vectors.",json!({"id":id,"limit":lim}),&["id"],true),
+        tool("usage_report","Admin only. Inspect recorded usage.",json!({"limit":lim}),&[],true),
+        tool("apply_batch","Commit 1–16 memorize requests atomically.",json!({"items":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","properties":props,"required":["text"]}}}),&["items"],false),
+        tool("merge_memories","Replace two or more supersedes IDs with explicit text and facts. Old facts are removed. Source retains IDs.",props,&["text","supersedes"],false)
+    ]);
+    defs
 }
 
 #[cfg(test)]
@@ -177,7 +193,7 @@ mod tests {
     fn every_tool_has_a_schema() {
         let defs = super::definitions();
         let tools = defs.as_array().unwrap();
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 20);
         for t in tools {
             assert!(t["name"].is_string());
             assert_eq!(t["inputSchema"]["type"], "object");

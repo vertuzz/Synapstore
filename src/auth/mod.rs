@@ -55,7 +55,8 @@ impl Scope {
 pub fn tool_scope(tool: &str) -> Scope {
     match tool {
         "recall" | "graph_query" | "graph_match" | "recent_events" | "explain" | "stats" => Scope::Read,
-        "repair_index" => Scope::Admin,
+        "get_memory" | "list_memories" | "changes_since" | "history" | "find_similar" => Scope::Read,
+        "repair_index" | "usage_report" => Scope::Admin,
         _ => Scope::Write,
     }
 }

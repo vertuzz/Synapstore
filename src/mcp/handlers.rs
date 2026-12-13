@@ -29,6 +29,38 @@ pub fn call(store: &SynapStore, name: &str, args: &Value) -> Call {
     }
     Call::Done(match name {
         "memorize" => memorize(store, a),
+        "get_memory" | "list_memories" | "changes_since" | "history" | "usage_report" | "find_similar" => (|| {
+            let limit = opt_usize(a, "limit", 20)?.clamp(1, 100);
+            let id = || opt_id(a, "id")?.ok_or_else(|| Error::InvalidInput("id required".into()));
+            let cursor = opt_u64(a, "cursor")?.unwrap_or_default();
+            match name {
+                "get_memory" => Ok(json!({"item":store.get_chunk(id()?)?.map(changes::view)})),
+                "list_memories" => store.list_page(opt_id(a, "after")?, limit),
+                "changes_since" => store.changes(cursor, None, limit),
+                "history" => store.changes(cursor, Some(id()?), limit),
+                "usage_report" => store.usage(limit),
+                _ => Ok(json!({"hits":store.similar(id()?,limit)?})),
+            }
+        })(),
+        "apply_batch" => (|| {
+            let items = a["items"]
+                .as_array()
+                .filter(|v| (1..=16).contains(&v.len()))
+                .ok_or_else(|| Error::InvalidInput("expected 1..16 memories".into()))?;
+            let inputs = items.iter().map(input).collect::<Result<Vec<_>>>()?;
+            Ok(json!({"results":store.memorize_batch(&inputs)?}))
+        })(),
+        "merge_memories" => (|| {
+            let mut item = input(a)?;
+            item.supersedes.sort_unstable();
+            item.supersedes.dedup();
+            if item.supersedes.len() < 2 {
+                return Err(Error::InvalidInput("provide at least two supersedes IDs".into()));
+            }
+            let ids = item.supersedes.iter().map(|x| format!("{x:016x}")).collect::<Vec<_>>();
+            item.source = Some(format!("merge:{} {}", ids.join(","), item.source.unwrap_or_default()));
+            to_value(store.memorize(item)?)
+        })(),
         "recall" => recall(store, a),
         "graph_query" => graph_query(store, a),
         "graph_match" => (|| {
@@ -90,6 +122,10 @@ pub fn call(store: &SynapStore, name: &str, args: &Value) -> Call {
 }
 
 fn memorize(store: &SynapStore, a: &Value) -> Result<Value> {
+    to_value(store.memorize(input(a)?)?)
+}
+
+fn input(a: &Value) -> Result<MemorizeInput> {
     let input = MemorizeInput {
         text: req_str(a, "text")?.into(),
         vector: opt_vector(a, "vector")?,
@@ -101,7 +137,7 @@ fn memorize(store: &SynapStore, a: &Value) -> Result<Value> {
         timestamp_ms: opt_u64(a, "timestamp_ms")?,
         supersedes: id_list(a, "supersedes")?,
     };
-    to_value(store.memorize(input)?)
+    Ok(input)
 }
 
 fn recall(store: &SynapStore, a: &Value) -> Result<Value> {

@@ -38,6 +38,7 @@ pub const META: TableDefinition<&str, u64> = TableDefinition::new("meta");
 pub const META_STR: TableDefinition<&str, &str> = TableDefinition::new("meta_str");
 pub const AUTH_TOKENS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("auth_tokens");
 /// Opt-in tool-call log (`--usage-log`): (ts, id) → JSON record. Bounded.
+pub const CHANGES: TableDefinition<u64, (u64, u64, u64)> = TableDefinition::new("memory_changes");
 pub const USAGE_LOG: TableDefinition<Pair, &[u8]> = TableDefinition::new("usage_log");
 /// Per-memory recall counters: chunk id → (times returned by recall, last ms).
 pub const RECALL_STATS: TableDefinition<u64, Pair> = TableDefinition::new("recall_stats");
@@ -74,6 +75,7 @@ pub fn create_all(txn: &WriteTransaction) -> Result<()> {
     txn.open_table(EPISODES)?;
     txn.open_table(META_STR)?;
     txn.open_table(AUTH_TOKENS)?;
+    txn.open_table(CHANGES)?;
     txn.open_table(USAGE_LOG)?;
     txn.open_table(RECALL_STATS)?;
     let mut meta = txn.open_table(META)?;

@@ -199,6 +199,7 @@ fn apply_memorize(txn: &WriteTransaction, m: &PreparedMemorize, ctx: &ApplyCtx<'
                 }
             };
             chunks.insert(c.id, encode(&rec)?.as_slice())?;
+            super::changes::record(txn, c.id, false)?;
             let ins =
                 hnsw::insert::insert_cached(&mut vectors, &mut nodes, &mut meta, ctx.hnsw, c.id, &c.unit, ctx.cache)?;
             Metrics::add(&counters.hnsw_nodes_visited, ins.visited);
@@ -274,6 +275,7 @@ fn apply_forget(txn: &WriteTransaction, ids: &[u64]) -> Result<ForgetOutcome> {
         for id in ids {
             let old = chunks.remove(*id)?.map(|g| decode::<Chunk>(g.value())).transpose()?;
             if let Some(c) = old {
+                super::changes::record(txn, c.id, true)?;
                 removed.push(c);
             }
         }
