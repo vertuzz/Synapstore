@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-13)
+
+- Add get_memory, list_memories, changes_since, history and find_similar.
+- Add atomic apply_batch, explicit merge_memories and admin-only usage_report.
+- Add an optional external review workflow and retrieval benchmarks. No new Rust dependencies.
+- The additive chunk mutation journal starts at upgrade. It contains IDs and timestamps,
+  not historical text. Reset cursors on restore or reindex.
+
 ## 0.3.0 (2026-11-22)
 
 The MCP tools, their arguments and the skill are unchanged, so agents need no update. New result fields are

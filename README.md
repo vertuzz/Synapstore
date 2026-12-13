@@ -396,6 +396,13 @@ Run `synapstore --help` for all flags. They include `--embedder`, `--allow-origi
 Source layout: `src/{math,hnsw,graph,store,embed,http,auth,mcp,synth}`. Every module is under 300 lines (CI
 enforces it).
 
+## External memory maintenance
+
+See [the optional review workflow](scripts/dream/README.md) for the eight additional MCP
+tools, permissions, change-feed semantics and privacy considerations. No LLM runs in
+the database. The review scripts and systemd timer are opt-in and separate from the server.
+[Retrieval evaluation](scripts/RETRIEVAL.md) measures evidence retrieval separately from index accuracy.
+
 ## Benchmarks
 
 Measured on a 4-vCPU cloud VM with an AVX2 release build (`cargo bench --bench hnsw`,
